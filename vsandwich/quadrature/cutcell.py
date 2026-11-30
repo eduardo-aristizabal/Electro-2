@@ -47,6 +47,21 @@ class Circle:
         return (dmin2 < self.r**2) & (self.r**2 < dmax2)
 
 
+@dataclass(frozen=True)
+class Circles:
+    r"""Unión de círculos del mismo radio (arreglos de discos): una celda está cortada si la corta alguno."""
+
+    centers: tuple[tuple[float, float], ...]
+    r: float
+    is_straight: bool = False
+
+    def cuts(self, x0: NDArray, x1: NDArray, y0: NDArray, y1: NDArray) -> NDArray[np.bool_]:
+        out = np.zeros(np.broadcast(x0, y0).shape, dtype=bool)
+        for xc, yc in self.centers:
+            out |= Circle(xc, yc, self.r).cuts(x0, x1, y0, y1)
+        return out
+
+
 def subcells(interface: Interface, n: int, elems: NDArray, level: int
              ) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
     """Subrectángulos (elem, s0, t0, ds, dt) en coordenadas de referencia de las celdas `elems`."""

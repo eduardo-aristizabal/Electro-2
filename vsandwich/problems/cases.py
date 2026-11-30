@@ -5,6 +5,7 @@ S1a  manufacturada $\varepsilon=1$; S1b manufacturada $\varepsilon=1+\tfrac12\si
 S2   condensador de dos capas; S3a/S3b losa; S4 cilindro en campo uniforme.
 C10  manufacturada con $\varepsilon=1+0.2\sin2\pi x\sin2\pi y$.
 3D-a, 3D-b (Sec. 2.7).
+Aplicaciones (docs/PLAN_APLICACIONES.md): tablero y discos (C12), carga frente a interfaz (C13), inclusión cuadrada (C14).
 """
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ import numpy as np
 from .boundary import BoundaryConditions, Dirichlet, Neumann
 from .charges import (Gaussian2D, Gaussian3D, ManufacturedC10, ManufacturedS1b, NoCharge2D, SineCharge2D,
                       SineCharge3D, SumCharge2D, SumCharge3D)
-from .dielectrics import Cylinder, ProductSine, ProductSine3D, SmoothDisk, SmoothSlab, TwoLayer, Uniform, Uniform3D
+from .dielectrics import (Checkerboard, Cylinder, DiskArray, ProductSine, ProductSine3D, SmoothDisk, SmoothSlab,
+                          SquareInclusion, TwoLayer, Uniform, Uniform3D)
 from .problem import Problem, Problem3D
 
 Arr = Any
@@ -135,3 +137,61 @@ def case_3d_a() -> Problem3D:
 def case_3d_b() -> Problem3D:
     q = SumCharge3D((Gaussian3D(1.0, 0.3, 0.35, 0.4, 0.1), Gaussian3D(-0.7, 0.65, 0.6, 0.55, 0.1)))
     return Problem3D(ProductSine3D(0.2), q, name="3D-b")
+
+
+# ------------------------------------------------------------------- aplicaciones C12–C14 (PLAN_APLICACIONES)
+def eps_eff_interval(L: float, U: float, V: float = 1.0) -> tuple[float, float]:
+    r"""$\varepsilon_{\rm eff}\in[-8\pi U/V^2,\,-8\pi L/V^2]$ en el condensador unidad ($\mathcal E_*=-\varepsilon_{\rm eff}V^2/8\pi$)."""
+    return -8 * np.pi * U / V**2, -8 * np.pi * L / V**2
+
+
+def checkerboard(N: int, c: float, V: float = 1.0) -> Problem:
+    """C12: tablero N x N de casillas eps = 1 y eps = c entre placas (laterales Neumann)."""
+    return Problem(Checkerboard(N, 1.0, c), NoCharge2D(), capacitor_bc(V), name=f"tablero(N={N},c={c:g})")
+
+
+def disk_array(f: float, c: float, m: int = 3, V: float = 1.0) -> Problem:
+    r"""Arreglo cuadrado m x m de discos ($\pi r^2m^2=f$) centrados en sus celdas, entre placas."""
+    r = float(np.sqrt(f / np.pi) / m)
+    centers = tuple(((i + 0.5) / m, (j + 0.5) / m) for i in range(m) for j in range(m))
+    return Problem(DiskArray(c, centers, r), NoCharge2D(), capacitor_bc(V), name=f"discos(f={f:g},c={c:g})")
+
+
+INTERFACE_Y = 0.5
+IMAGE_SIGMA = 0.02
+
+
+def image_charge(eps: float, d: float, side: str, sigma: float = IMAGE_SIGMA, q: float = 1.0) -> Problem:
+    r"""C13: dieléctrico $\varepsilon$ en $y<\tfrac12$, vacío arriba; carga gaussiana a distancia $d$ de la interfaz.
+
+    `side="vacuum"`: carga en $y=\tfrac12+d$ (vacío frente a $\varepsilon$); `side="medium"`: carga en $y=\tfrac12-d$
+    (dentro de $\varepsilon$). Caja conectada a tierra. `eps = 1` da el medio uniforme de referencia.
+    """
+    y0 = INTERFACE_Y + d if side == "vacuum" else INTERFACE_Y - d
+    diel = Uniform(1.0) if eps == 1.0 else TwoLayer(eps, 1.0, INTERFACE_Y)
+    return Problem(diel, Gaussian2D(q, 0.5, y0, sigma), name=f"imagen(eps={eps:g},d={d:g},{side})")
+
+
+@dataclass(frozen=True)
+class _UniformField:
+    E0: float
+
+    def __call__(self, x: Arr, y: Arr) -> Arr:
+        return -self.E0 * x + 0.0 * y
+
+
+def uniform_field_bc(E0: float = 1.0) -> BoundaryConditions:
+    r"""Campo uniforme $E_0\hat x$: $\varphi=-E_0x$ en todo $\partial\Omega$ (dato bilineal: traza exacta)."""
+    d = Dirichlet(_UniformField(E0), f"-{E0:g}x")
+    return BoundaryConditions(d, d, d, d)
+
+
+def square_inclusion(c: float, E0: float = 1.0) -> Problem:
+    r"""C14: cuadrado $[0.25,0.75]^2$ con $\varepsilon=c$ en campo uniforme (alineado con mallas $n\in4\mathbb N$)."""
+    return Problem(SquareInclusion(c), NoCharge2D(), uniform_field_bc(E0), name=f"cuadrado(c={c:g})")
+
+
+def disk_inclusion(c: float, area: float = 0.25, E0: float = 1.0) -> Problem:
+    """Disco de la misma área que el cuadrado de C14 (comparación de polarizabilidades)."""
+    return Problem(Cylinder(c, 0.5, 0.5, float(np.sqrt(area / np.pi))), NoCharge2D(), uniform_field_bc(E0),
+                   name=f"disco(c={c:g})")

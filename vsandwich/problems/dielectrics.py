@@ -12,7 +12,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from ..quadrature.cutcell import Circle, HorizontalLine, Interface
+from ..quadrature.cutcell import Circle, Circles, HorizontalLine, Interface
 
 Arr = Any
 
@@ -151,6 +151,62 @@ class Cylinder:
 
     def interface(self) -> Interface | None:
         return Circle(self.xc, self.yc, self.a)
+
+
+@dataclass(frozen=True)
+class Checkerboard:
+    r"""C12: tablero $N\times N$; $\varepsilon_a$ en las casillas con $\lfloor Nx\rfloor+\lfloor Ny\rfloor$ par y $\varepsilon_b$ en las impares.
+
+    Las interfaces son rectas de la malla cuando $n$ es múltiplo de $N$: $\varepsilon$ es constante por elemento y la
+    regla tensorial es exacta, así que no hacen falta celdas cortadas (`interface() = None`).
+    """
+
+    N: int
+    eps_a: float
+    eps_b: float
+
+    def __call__(self, x: Arr, y: Arr, xp: ModuleType = np) -> Arr:
+        parity = (xp.floor(self.N * x) + xp.floor(self.N * y)) % 2
+        return xp.where(parity == 0, self.eps_a, self.eps_b)
+
+    def interface(self) -> Interface | None:
+        return None
+
+
+@dataclass(frozen=True)
+class SquareInclusion:
+    r"""C14: rectángulo $[x_0,x_1]\times[y_0,y_1]$ con $\varepsilon=c$ en vacío (bordes alineados con mallas $n\in4\mathbb N$)."""
+
+    eps_in: float
+    x0: float = 0.25
+    x1: float = 0.75
+    y0: float = 0.25
+    y1: float = 0.75
+
+    def __call__(self, x: Arr, y: Arr, xp: ModuleType = np) -> Arr:
+        inside = (x > self.x0) & (x < self.x1) & (y > self.y0) & (y < self.y1)
+        return xp.where(inside, self.eps_in, 1.0)
+
+    def interface(self) -> Interface | None:
+        return None
+
+
+@dataclass(frozen=True)
+class DiskArray:
+    r"""Arreglo de discos de radio $r$ y permitividad $c$ en una matriz $\varepsilon=1$ (interfaz `Circles`)."""
+
+    eps_in: float
+    centers: tuple[tuple[float, float], ...]
+    r: float
+
+    def __call__(self, x: Arr, y: Arr, xp: ModuleType = np) -> Arr:
+        inside = (0.0 * x) > 1.0
+        for xc, yc in self.centers:
+            inside = inside | ((x - xc) ** 2 + (y - yc) ** 2 < self.r**2)
+        return xp.where(inside, self.eps_in, 1.0)
+
+    def interface(self) -> Interface | None:
+        return Circles(self.centers, self.r)
 
 
 # --------------------------------------------------------------------------------------------- 3D
