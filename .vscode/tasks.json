@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "env": { "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1" }
+  },
+  "tasks": [
+    { "label": "vsandwich: tests", "type": "shell", "command": "bash scripts/run_tests.sh",
+      "windows": { "command": "powershell -ExecutionPolicy Bypass -File scripts\\run_tests.ps1" },
+      "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "vsandwich: notebook de cero", "type": "shell", "command": "bash scripts/run_notebook.sh",
+      "windows": { "options": { "shell": { "executable": "C:\\Program Files\\Git\\bin\\bash.exe", "args": ["-c"] } },
+                   "command": "bash scripts/run_notebook.sh" },
+      "problemMatcher": [] },
+    { "label": "vsandwich: validar física", "type": "shell", "command": ".venv/bin/python scripts/validate_physics.py",
+      "windows": { "command": ".\\.venv\\Scripts\\python.exe scripts\\validate_physics.py" }, "problemMatcher": [] },
+    { "label": "vsandwich: validar solvers", "type": "shell", "command": ".venv/bin/python scripts/validate_solvers.py",
+      "windows": { "command": ".\\.venv\\Scripts\\python.exe scripts\\validate_solvers.py" }, "problemMatcher": [] },
+    { "label": "vsandwich: validar neural", "type": "shell", "command": ".venv/bin/python scripts/validate_neural.py",
+      "windows": { "command": ".\\.venv\\Scripts\\python.exe scripts\\validate_neural.py" }, "problemMatcher": [] }
+  ]
+}
