@@ -14,6 +14,8 @@ historial de decisiones en `INFORME_EJECUCION.md`.
 | Dual 3D | $\mathbf D_h=\mathbf D_p+\nabla\times\mathbf A_h$ (Nédélec); gauges árbol–coárbol y singular | `fem/nedelec3d.py`, `fem/dual_vector.py` |
 | Fuerza | $F_\xi=+\frac1{8\pi}\int E^2\partial_\xi\varepsilon$; traslación rígida: $\mathbf F=-\frac1{8\pi}\int E^2\nabla\varepsilon$ | `fem/forces.py` |
 | Flujos equilibrados | $W-L\le(\eta_F+\eta_{\rm osc})^2/8\pi$ (Prager–Synge + Payne–Weinberger) | `fem/equilibrated.py` |
+| Permitividad efectiva | $\varepsilon_{\rm eff}\in[-8\pi U/V^2,-8\pi L/V^2]$ en el condensador unidad (C12) | `problems/cases.py::eps_eff_interval` |
+| Fuerza sobre la carga | $\mathbf F=\int\rho\,\mathbf E_h$ (Hellmann–Feynman en la posición de $\rho$, C13) | `fem/forces.py::charge_force` |
 | Magnético | $-E_{\rm mag}[A_h]\le W_{\rm mag}\le\int\mathbf B_h\cdot\mathbf H_h/8\pi$ ($\varepsilon\leftrightarrow1/\mu$, $\mathbf D\leftrightarrow(H_y,-H_x)$) | `magnetostatics.py` |
 
 Convenciones: unidades gaussianas; $\mathrm{rot}\,\psi=(\partial_y\psi,-\partial_x\psi)$; $\mathbf n$ exterior; $\boldsymbol\tau$ antihoraria;
@@ -24,6 +26,7 @@ malla $n\times n$, nodo $(i,j)\mapsto i(n+1)+j$, elemento $e=in+j$; `float64` si
 ```
 vsandwich/
   units.py                 constantes y tabla gaussiano -> SI
+  theory.py                referencias analíticas de C12–C14 (Wiener, HS, MG, Rayleigh, Meixner, imágenes)
   _jax.py                  activa JAX en x64 (solo lo importan neural/ y quadrature/stratified)
   problems/                QUÉ se resuelve (datos inmutables)
     charges.py             Charge / Charge3D: density, particular_flux (D_p local, NumPy o jax.numpy vía xp), total
@@ -32,20 +35,20 @@ vsandwich/
     problem.py, cases.py   Problem, Problem3D; casos PB, S1a, S1b, S2, S3a, S3b, S4, C10, 3D-a, 3D-b
   quadrature/              CÓMO se integra
     gauss.py               Quadrature2D = bloques (tensoriales o por subcelda); build_quadrature crea arrays nuevos
-    cutcell.py             HorizontalLine (partición exacta), Circle (subdivisión recursiva vectorizada)
+    cutcell.py             HorizontalLine (partición exacta), Circle y Circles (subdivisión recursiva vectorizada)
     stratified.py          puntos estratificados remuestreados (JAX)
   fem/                     discretización y certificación
     mesh2d.py, assemble2d.py   un único ensamblador ∫ c ∇N_a·∇N_b parametrizado por c
     primal.py, dual_stream.py  sistemas lineales (LinearSystem)
     certify.py             Bounds, CertQuadrature, bounds(), certify(trazas), corrección de traza R2
-    forces.py, equilibrated.py, mesh3d.py, nedelec3d.py, dual_vector.py
+    forces.py (HF sobre el dieléctrico y sobre la carga), equilibrated.py, mesh3d.py, nedelec3d.py, dual_vector.py
   solvers/                 resolver (NUNCA calculan cotas)
     base.py                LinearSystem, Budget, Trace (inmutables), Solver (Protocol)
     cg.py, precond.py, stationary.py, annealing.py, direct.py
   neural/                  Ritz neuronal: models (MLP, jvp en lote), functionals, training (vmap + lax.scan)
   magnetostatics.py        dualidad magnética reutilizando el código eléctrico
-  benchmark/               medida de afirmaciones: runner, fits, metrics (Verdict), claims_*.py, adversary
-  viz/                     style (paleta validada claro/oscuro), figures
+  benchmark/               medida de afirmaciones: runner, fits, metrics (Verdict), claims_*.py (claims_apps: C12–C14), adversary
+  viz/                     style (paleta validada claro/oscuro), figures (1–16), figures_apps (17–23)
 ```
 
 Reglas de diseño:

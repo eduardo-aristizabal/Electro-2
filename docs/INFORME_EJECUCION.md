@@ -1,7 +1,7 @@
 # INFORME_EJECUCION — Fase E (vsandwich v2)
 
 **Ejecutor:** Claude Opus 5.5 (`claude-opus-5-5`) · **Plan:** `PLAN_EJECUCION.md` v1.0, APROBADO 2026-11-16 · **Inicio:** 2026-11-16
-**Estado global:** FASE E COMPLETA (E0–E11). Puerta de la Sec. 8: 80 tests verdes, notebook ejecutado de cero, tabla de veredictos generada. R1–R5 aprobadas el 2026-11-16.
+**Estado global:** FASE E COMPLETA (E0–E11) + E12 (aplicaciones C12–C14, 3/3, 2026-11-30). Puerta de la Sec. 8: 80 tests verdes (87 con E12), notebook ejecutado de cero, tabla de veredictos generada. R1–R5 aprobadas el 2026-11-16.
 
 | Paso | Estado | Tests (suite completa) |
 |---|---|---|
@@ -274,6 +274,43 @@ Detalle (S1a / C10-pert, $n=16,32,64$): índice global = local = 2.53, 2.26, 2.1
 
 ---
 
+## E12 — Aplicaciones físicas (C12–C14) · HECHO
+
+**Registro previo:** física, mallas y umbrales en `docs/PLAN_APLICACIONES.md`, commiteado (`555c241`) antes de escribir el código de
+medida. Las 21 afirmaciones originales y sus umbrales no se tocaron; las nuevas van en una tabla aparte (Tabla 14 del notebook).
+
+**Qué se hizo:**
+- `Checkerboard`, `SquareInclusion`, `DiskArray` y la interfaz `Circles`.
+- Casos en `cases.py`.
+- `fem/forces.py::charge_force`: Hellmann–Feynman respecto a la posición de la carga.
+- `theory.py`: Wiener, HS 2D, MG, Rayleigh (a verificar), los exponentes de Meixner y del cruce de tablero, y las imágenes.
+- `benchmark/claims_apps.py`, `viz/figures_apps.py` (Figs. 17–23), la §11 del notebook y `scripts/validate_apps.py` → `results/apps.json`.
+- 7 tests nuevos (87 en total):
+  - Wiener ⊇ FEM como teorema.
+  - $\varepsilon$ constante por elemento cuando hay alineación.
+  - `Circles` frente a `Circle` y su área.
+  - Raíces de $\lambda$.
+  - HS ⊂ Wiener y MG = HS⁻.
+  - `charge_force` frente a la diferencia centrada de $L_h$.
+  - Escalamiento $F(\varepsilon)=F(1)/\varepsilon$.
+
+**Evidencia:** C12, C13 y C14 salieron APROBADAS (3/3). Las pendientes coinciden con la teoría a $\le0.01$ (C12: 0.780 frente a 0.780;
+C14: 1.417 frente a 1.418 con $c=16$). El coeficiente de imagen tiene un sesgo uniforme de $-0.6\,\%$ en los 6 casos. El 95.5 % de la
+brecha de C14 está en el 6.2 % del área que rodea las esquinas. Las cotas secantes certificadas de la fuerza contienen el promedio de
+Hellmann–Feynman en los 5 intervalos. El notebook se ejecutó de cero con 0 errores, 25 imágenes, 17/21 + 3/3 y **371 s** de 900 s (ejecución final, con el PC sin otra carga).
+
+**Incidencias y desviaciones:**
+- D-E12-1: la consola de Windows (cp1252) no codifica "λ"; `validate_apps.py` fuerza UTF-8. La primera medición se perdió al imprimir
+  y se repitió idéntica (es determinista).
+- D-E12-2: el barrido de discos, que es demostración sin veredicto, pasó de $n=96$ a $n=192$ para estrechar los intervalos (de 10 %
+  a 5.7 % con $f=0.7$). No afecta a ningún umbral.
+- Con $f\approx0.5$, la fórmula de Rayleigh (citada de memoria) roza la cota inferior certificada. No se saca conclusión hasta
+  verificar sus coeficientes.
+- **C6 depende de la carga de la máquina.** Una regeneración con el PC cargado (Chrome, Steam) tardó 1112 s, con todas las secciones
+  ~3× más lentas, y dio C6 REFUTADA: razón FEM/red $5.9\times10^{-2}>1/20$. Esa ejecución se descartó sin commitearla, como ya se
+  hizo en E10. La ejecución limpia final (371 s) da C6 APROBADA con razón $4.8\times10^{-2}$, mucho más cerca del umbral que el
+  $1.4\times10^{-2}$ original. Ninguna otra afirmación depende del tiempo de reloj. No se cambió el umbral.
+
 ## Tabla final de veredictos (umbrales fijados antes de medir)
 
 | ID | Veredicto | ID | Veredicto | ID | Veredicto |
@@ -306,3 +343,6 @@ Detalle (S1a / C10-pert, $n=16,32,64$): índice global = local = 2.53, 2.26, 2.1
 - Reimplementar de forma independiente una magnitud clave (sugerencia: $[L,U]$ de S2 no alineado o el $U$ 3D con otro gauge).
 - Revisar las cuatro refutaciones y decidir si alguna merece una afirmación reformulada en una v1.1 del plan (p. ej. C2c contra el error *total*, o con $\mathbf D_p$ local). **No** se cambió ningún umbral.
 - Revisar D-E5-3 (C4a/C4b con S1a era degenerado; se cambió el problema, no el umbral).
+- Verificar en la literatura los coeficientes de Rayleigh para arreglos cuadrados (Perrins–McKenzie–McPhedran) y, con ellos, la
+  comparación de la Fig. 19.
+- Explicar el sesgo común de $-0.6\,\%$ de C13: repetir con $\sigma$ menor o con $n$ mayor, y añadir un término $d^2$ al ajuste.

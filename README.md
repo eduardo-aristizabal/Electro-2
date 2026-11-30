@@ -8,9 +8,10 @@ Schwinger, *Classical Electrodynamics*, Cap. 11 · Proyecto de Electrodinámica 
 
 Este paquete de Python calcula una **cota inferior y una superior garantizadas** de la energía electrostática de un sistema con
 dieléctricos, para cualquier aproximación de la solución. Su diferencia es un **certificado de error** que no depende de cómo se
-obtuvo esa aproximación: FEM, gradiente conjugado, recocido o una red neuronal. El proyecto incluye 80 tests, un notebook ejecutado
+obtuvo esa aproximación: FEM, gradiente conjugado, recocido o una red neuronal. El proyecto incluye 87 tests, un notebook ejecutado
 de cero y 21 afirmaciones con umbrales fijados antes de medir. De ellas, 17 se aprobaron y 4 se refutaron, y las refutaciones
-quedan documentadas.
+quedan documentadas. Además, tres aplicaciones físicas (homogenización, cargas imagen y singularidades de esquina) se
+registraron por separado, y las tres se aprobaron.
 
 El funcional de energía de Schwinger, con dos campos independientes, se puede restringir de dos maneras. Imponer
 $\mathbf D=-\varepsilon\nabla\varphi$ da un **máximo**, que es una cota inferior $L$. Imponer $\nabla\cdot\mathbf D=4\pi\rho$ da un **mínimo**, que es una cota
@@ -30,7 +31,7 @@ la iteración 7 de un gradiente conjugado, de un recocido o de una red neuronal.
 | Componente | Descripción |
 |---|---|
 | `vsandwich/` | Paquete tipado: FEM Q1 primal, dual con función de corriente (fronteras mixtas), certificación con cuadratura independiente, Nédélec 3D con gauge, flujos equilibrados $RT_0$, dualidad magnética, solvers (CG/PCG, Gauss–Seidel, recocido) y Ritz neuronal en JAX |
-| `tests/` | 80 tests: propiedad, soluciones manufacturadas, orden de convergencia, invariantes de escala, CG propio contra SciPy, gauge 3D |
+| `tests/` | 87 tests: propiedad, soluciones manufacturadas, orden de convergencia, invariantes de escala, CG propio contra SciPy, gauge 3D |
 | `notebook/sandwich_variacional.ipynb` | Notebook autocontenido y **ejecutado de cero** (≈4–6 min en CPU): postulados → lemas → teorema → 21 afirmaciones con umbrales fijados antes de medir → tabla de veredictos generada por el propio notebook |
 | `results/*.json` | Veredictos y medidas (esquema `verdicts/1`) |
 | `docs/` | Informe de ejecución, arquitectura, tabla de afirmaciones, figuras |
@@ -46,6 +47,18 @@ la iteración 7 de un gradiente conjugado, de un recocido o de una red neuronal.
 | ![](docs/figures/fig07_c3d_cilindro.png) | ![](docs/figures/fig16_c10_equilibrados.png) |
 | **C3d**: cilindro dieléctrico en campo uniforme ($E_{\rm in}=2E_0/(\varepsilon+1)$); el bracket contiene el valor exacto en todos los casos, pero la afirmación queda **refutada** porque el error de $E_x$ supera el 2 % con contraste ≥ 32 (2.17 % y 2.77 %). | **C10**: los flujos equilibrados (global y por parches) dan una cota con índice de eficacia ~2.2, frente a ~6 de la función de corriente. |
 
+## Aplicaciones físicas (§11 del notebook; C12–C14, 3/3 aprobadas)
+
+Tres problemas de física resueltos con resultados certificados. Sus umbrales quedaron registrados en
+[`docs/PLAN_APLICACIONES.md`](docs/PLAN_APLICACIONES.md) antes de medir.
+
+| | |
+|---|---|
+| ![](docs/figures/fig17_c12_tablero.png) | ![](docs/figures/fig19_c12_discos.png) |
+| **Homogenización (C12).** Las cotas de Wiener son el sándwich con los campos de prueba más pobres. En un tablero de ajedrez, el intervalo certificado de $\varepsilon_{\rm eff}$ contiene el valor exacto de Keller–Dykhne $\sqrt{\varepsilon_1\varepsilon_2}$ en 24/24 casos, y se estrecha con el orden que fija la singularidad de los cruces ($0.780$ medido frente a $0.780$ teórico). | **Jerarquía de cotas.** Para un arreglo de discos: Wiener ⊃ Hashin–Shtrikman ⊃ sándwich FEM. Este último sigue a Maxwell-Garnett en baja concentración y se separa hacia Rayleigh cerca del empaquetamiento. |
+| ![](docs/figures/fig20_c13_imagen.png) | ![](docs/figures/fig22_c14_esquinas.png) |
+| **Imágenes (C13).** La fuerza sobre una carga, obtenida por Hellmann–Feynman respecto a su posición, reproduce el coeficiente de imagen $\lambda'=\lambda\frac{\varepsilon_1-\varepsilon_2}{\varepsilon_1+\varepsilon_2}$ a 0.6 % en 6 casos: atracción desde el vacío y repulsión desde dentro del dieléctrico. | **Esquinas (C14).** En una inclusión cuadrada, la brecha converge como $h^{2\lambda(c)}$, con $\lambda$ dado por la ecuación de Meixner ($1.417$ medido frente a $1.418$ teórico con $c=16$). El 95 % de la brecha vive en el 6 % del área que rodea las esquinas. |
+
 ## Veredictos (umbrales fijados antes de medir; 17/21 aprobadas)
 
 | Bloque | Aprobadas | Refutadas (con su medida y explicación en el notebook) |
@@ -60,13 +73,13 @@ Detalle completo: [`docs/AFIRMACIONES.md`](docs/AFIRMACIONES.md) e [`docs/INFORM
 
 ## Instalación y uso
 
-Funciona en Linux, WSL2 y Windows nativo, solo con CPU. Los 80 tests y el notebook se verificaron en Windows 11 con Python 3.12, y el CI
+Funciona en Linux, WSL2 y Windows nativo, solo con CPU. Los 87 tests y el notebook se verificaron en Windows 11 con Python 3.12, y el CI
 corre en Ubuntu con Python 3.11 y 3.12.
 
 ```bash
 bash scripts/setup_env.sh              # crea .venv e instala el paquete (+dev)
 source .venv/bin/activate
-bash scripts/run_tests.sh              # 80 tests (~1-2 min)
+bash scripts/run_tests.sh              # 87 tests (~1-2 min)
 bash scripts/run_notebook.sh           # regenera y ejecuta el notebook de cero (~5 min)
 ```
 

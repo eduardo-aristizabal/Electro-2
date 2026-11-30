@@ -28,4 +28,18 @@ en `PLAN_EJECUCION.md` **antes de medir** y no se modificaron. C1c (regresión c
 | C9 | Sándwich 3D con potencial vector | APROBADA | div máx 3.3e-10; 3D-a contiene 3pi/64: True, pendiente 1.971 [1.943, 1.999]; violaciones 0/200; gauge 2.1e-16 | div <= 1e-9 por celda; L <= 3pi/64 <= U; pendiente en [1.7, 2.3]; 0 violaciones; gauge <= 1e-8 |
 | C10 | Flujos equilibrados dan cota superior | APROBADA | div máx 1.3e-11; U_eq >= W en 6/6; índices global/local en [2.13, 2.63] (función de corriente: 6.00–6.20) | //div sigma - Pi0 f//_inf <= 1e-10; U_eq >= W; índice en [1, 4] |
 
-**17/21 aprobadas.** Las refutaciones se discuten en el notebook (§3, §4, §5, §11) y en `INFORME_EJECUCION.md`.
+**17/21 aprobadas.** Las refutaciones se discuten en el notebook (§3, §4, §5, §12) y en `INFORME_EJECUCION.md`.
+
+## Aplicaciones físicas (C12–C14)
+
+Registradas en `docs/PLAN_APLICACIONES.md` (commit `555c241`) **antes de medir**, y reportadas aparte para no alterar el titular
+del plan original. Medidas de `results/apps.json` y de la §11 del notebook.
+
+| ID | Afirmación | Veredicto | Medida | Umbral |
+|---|---|---|---|---|
+| C12 | Tablero: el intervalo de $\varepsilon_{\rm eff}$ contiene $\sqrt{\varepsilon_1\varepsilon_2}$ y converge con el orden del cruce | APROBADA | contiene $\sqrt c$ en 24/24; $c=2$: pendiente 1.564 [1.556, 1.571] vs $2\lambda_{\rm cb}=1.567$; $c=10$: 0.780 [0.780, 0.780] vs 0.780 | contiene $\sqrt c$ en las 24 configuraciones; $N=2$, $n=64$–256: pendiente en $2\lambda_{\rm cb}(c)\pm0.2$ ($c=2,10$) |
+| C13 | Carga frente a interfaz: coeficiente de imagen $A$ y ley de refracción | APROBADA | $A$ dentro de 0.6 % de la teoría en los 6 casos ($\varepsilon=2,4,10$; vacío→medio y medio→vacío); refracción: mediana 3.14 % | $\lvert A_{\rm fit}-A_{\rm th}\rvert\le5\,\%$ en los 6 casos; mediana $\le5\,\%$ ($\varepsilon=4$, $d=0.10$) |
+| C14 | Esquinas: la brecha converge como $h^{2\lambda(c)}$ (Meixner); $c=1$ exacto | APROBADA | $c=4$: 1.604 vs 1.612; $c=16$: 1.417 vs 1.418; $c=100$: 1.347 vs 1.348; $c=1$: brecha máx $6.9\times10^{-18}$ | $n=64$–256: pendiente en $2\lambda(c)\pm0.15$; $c=1$: $U-L\le10^{-10}\max(1,\lvert U\rvert)$ |
+
+**3/3 aplicaciones aprobadas.** El sesgo de $-0.6\,\%$ en $A$ es idéntico en los seis casos de C13, lo que apunta a una causa
+común (discretización de la gaussiana o el término $d^2$ que no recoge el ajuste), no a la física del dieléctrico.
