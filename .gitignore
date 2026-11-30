@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+# Notebook: copia del paquete que escribe el propio notebook y artefactos temporales
+vsandwich_nb/
+notebook/sandwich.py
+.ipynb_checkpoints/
+# Bundle generado (se regenera con scripts/bundle.py)
+vsandwich2_codigo.md
+# Editor / SO
+.DS_Store
+Thumbs.db
+# Claude Code: configuración local personal (la compartida sí se versiona en .claude/skills y .claude/settings.json)
+.claude/settings.local.json
+# Contexto local de trabajo con Claude Code (no se publica)
+CLAUDE.md
+EMPIEZA_AQUI.md

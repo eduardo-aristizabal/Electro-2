@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vsandwich"
+version = "2.0.0"
+description = "Solvers variacionales con brecha de dualidad certificada para electrostática de dieléctricos (Schwinger, Cap. 11)"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Santiago Eduardo Aristizábal Montoya" }]
+requires-python = ">=3.10"
+# Rangos amplios para instalar en Linux/WSL/Windows/Colab. Las versiones EXACTAS con las que se
+# validó la Fase E están en requirements-lock.txt (úsalas para reproducir bit a bit).
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "pandas>=2.1",
+    "jinja2>=3.1",          # pandas Styler (tablas del notebook)
+    "jax>=0.4.30",
+    "optax>=0.2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "sympy>=1.12",          # solo en tests / verificaciones
+    "mpmath>=1.3",
+    "jupytext>=1.16",
+    "nbconvert>=7.16",
+    "ipykernel>=6.29",
+]
+
+[tool.setuptools.packages.find]
+include = ["vsandwich*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::SyntaxWarning"]

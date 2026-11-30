@@ -1,0 +1,16 @@
+# Versiones exactas con las que se ejecutó y validó la Fase E (Python 3.13.18, Linux x86_64, solo CPU).
+# Reproducción bit a bit:  pip install -r requirements-lock.txt && pip install -e . --no-deps
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pandas==3.1.1
+Jinja2==3.1.6
+jax==0.12.0.1
+jaxlib==0.12.0.1
+optax==0.2.9
+pytest==9.2.0
+sympy==1.14.0
+mpmath==1.3.0
+jupytext==1.19.6
+nbconvert==7.17.2
+ipykernel==7.4.0
