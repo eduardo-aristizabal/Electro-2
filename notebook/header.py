@@ -56,7 +56,7 @@ SECTION_TIMES: dict[str, float] = {}
 
 
 class section:
-    """Cronómetro por sección (se imprime y se compara con la estimación del plan en la §12)."""
+    """Cronómetro por sección (se imprime y se compara con la estimación del plan en la §13)."""
 
     def __init__(self, name: str):
         self.name = name

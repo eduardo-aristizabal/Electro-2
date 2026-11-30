@@ -30,7 +30,8 @@ print("vsandwich", vsandwich.__version__, "desde", vsandwich.__file__)
 # cualquier par de campos de prueba, sea de un CG en la iteración 7, de un recocido o de una red neuronal. El
 # notebook (i) deriva el teorema, (ii) lo discretiza y certifica con cuadratura independiente, (iii) lo valida con
 # física con solución conocida, (iv) compara solvers por *tiempo hasta el certificado*, (v) muestra cómo una red
-# "explota" una cuadratura fija y cómo evitarlo, y (vi) lo extiende al caso magnético, a 3D y a flujos equilibrados.
+# "explota" una cuadratura fija y cómo evitarlo, (vi) lo extiende al caso magnético, a 3D y a flujos equilibrados, y
+# (vii) lo aplica a tres problemas de física: homogenización de compuestos, cargas frente a dieléctricos y esquinas.
 #
 # **Convenciones (gaussianas).** $\nabla\cdot\mathbf D=4\pi\rho$, $\mathbf D=\varepsilon\mathbf E$, $\mathbf E=-\nabla\varphi$. En 2D,
 # $\Omega=[0,1]^2$ (cm); $\rho$ es carga por unidad de área y longitud en $z$; energías en erg/cm, fuerzas en dyn/cm.
@@ -45,6 +46,7 @@ print("vsandwich", vsandwich.__version__, "desde", vsandwich.__file__)
 # | C4a–C4f | solvers y tiempo hasta el certificado | 5 |
 # | C5a–C5b, C6 | cuadratura explotable; Ritz neuronal certificado | 6–7 |
 # | C8′, C9, C10 | dualidad magnética, 3D, flujos equilibrados | 8–10 |
+# | C12–C14 | aplicaciones: tablero (Keller–Dykhne), imágenes, esquinas (Meixner) · registradas aparte | 11 |
 
 # %%
 with section("§0"):
@@ -474,7 +476,171 @@ with section("§10"):
     FIG.fig_c10(d10["rows"]); plt.show()
 
 # %% [markdown]
-# ## §11 · Discusión y límites
+# ## §11 · Aplicaciones físicas: homogenización, imágenes y esquinas
+#
+# Las secciones anteriores verifican el método. Esta lo **usa** para responder preguntas de física con resultados
+# certificados. Las tres afirmaciones nuevas (C12–C14) se registraron en `docs/PLAN_APLICACIONES.md` **antes de medir**, con
+# sus umbrales, y se reportan en una tabla aparte. El titular del plan original (21 afirmaciones) no cambia.
+#
+# ### §11.A · Homogenización certificada (C12)
+#
+# En el condensador de placas ($\varphi=0$ en $y=0$, $\varphi=V$ en $y=1$, laterales Neumann) relleno de un compuesto,
+# $\mathcal E_*=-\varepsilon_{\rm eff}V^2/8\pi$. Por tanto, el sándwich da un intervalo certificado para la permitividad efectiva:
+# $$\varepsilon_{\rm eff}\in\Big[-\tfrac{8\pi}{V^2}(U_h+\delta_q^U),\ -\tfrac{8\pi}{V^2}(L_h-\delta_q^L)\Big].$$
+#
+# **Las cotas de Wiener son el sándwich más pobre.** Con $\varphi=Vy$ en $L$ se obtiene $\varepsilon_{\rm eff}\le\langle\varepsilon\rangle$ (capas en paralelo).
+# Con $\mathbf D=D_0\hat y=\mathrm{rot}(-D_0x)$ en $U$, optimizando $D_0=V/\langle\varepsilon^{-1}\rangle$, se obtiene
+# $\varepsilon_{\rm eff}\ge\langle\varepsilon^{-1}\rangle^{-1}$ (capas en serie). Ambos campos están en los espacios FEM, así que **el intervalo FEM
+# siempre está dentro del de Wiener**: es un teorema, y se comprueba en `tests/test_e10_applications.py`.
+#
+# **Tablero de ajedrez: un valor exacto.** La dualidad $\mathbf D=\mathrm{rot}\,\psi$ que usa el solver dual transforma el problema
+# $(\varepsilon,$ Dirichlet arriba/abajo, Neumann a los lados$)$ en $(1/\varepsilon,$ Dirichlet a los lados, Neumann arriba/abajo$)$, y de ahí
+# $\varepsilon^y_{\rm eff}[\varepsilon]\,\varepsilon^x_{\rm eff}[\tilde\varepsilon]=\varepsilon_1\varepsilon_2$ (Keller), donde $\tilde\varepsilon$ intercambia las fases. En un tablero $N\times N$ con
+# $N$ par, la rotación de 90° intercambia las fases, y queda $\varepsilon_{\rm eff}=\sqrt{\varepsilon_1\varepsilon_2}$ **exactamente, aun siendo finito**.
+#
+# **Singularidad en los cruces.** Donde se tocan cuatro casillas, $\varphi\sim r^{\lambda}$ con
+# $\lambda_{\rm cb}=\frac4\pi\arctan\sqrt{\varepsilon_{\min}/\varepsilon_{\max}}$ (modos par e impar respecto a la diagonal; continuidad de $\varphi$ y de $\varepsilon\partial_\theta\varphi$).
+# Así que $|\mathbf E|\sim r^{\lambda-1}$ diverge, y la brecha converge como $O(h^{2\lambda_{\rm cb}})$, no como $O(h^2)$.
+
+# %%
+from vsandwich import theory as TH
+from vsandwich.benchmark import claims_apps as CA
+from vsandwich.fem.certify import cert_quadrature, gap_indicator
+from vsandwich.viz import figures_apps as FA
+
+LOG_APPS = VerdictLog()
+
+
+def record_app(v):
+    """Veredictos de las aplicaciones (tabla aparte del plan original)."""
+    global LOG_APPS
+    LOG_APPS = LOG_APPS.add(v)
+    print(f"{v.id}: {v.label}\n  medida : {v.measure}\n  umbral : {v.threshold}")
+
+
+def field_on_grid(s, k: int = 200):
+    """E = -grad(phi_h) y eps en una rejilla k x k de puntos interiores (solo para dibujar)."""
+    g = (np.arange(k) + 0.5) / k
+    GX, GY = np.meshgrid(g, g, indexing="ij")
+    phi, gx, gy = eval_at(s.mesh, s.phi, GX.ravel(), GY.ravel())
+    return g, phi.reshape(GX.shape), -gx.reshape(GX.shape), -gy.reshape(GX.shape), s.problem.dielectric(GX, GY)
+
+
+with section("§11a"):
+    v, d12 = CA.c12(); record_app(v)
+    t12 = pd.DataFrame(d12["rows"])[["c", "N", "n", "eps_lo_c", "exact", "eps_hi_c", "contains", "rel_width"]]
+    display(t12.style.format({"eps_lo_c": "{:.6f}", "exact": "{:.6f}", "eps_hi_c": "{:.6f}", "rel_width": "{:.2e}"})
+            .set_caption("Tabla 10 · C12: intervalo certificado de ε_eff del tablero frente a √c"))
+    sb = certified_direct(cases.checkerboard(4, 10.0), 128)
+    g, _, ex, ey, ee = field_on_grid(sb)
+    FA.fig_checkerboard_map(g, g, ex, ey, ee, 4, 10.0); plt.show()
+    FA.fig_c12(d12["rows"], d12["fits"]); plt.show()
+
+    fs = np.linspace(0.05, 0.7, 8)
+    sweep = CA.disk_sweep(fs, 10.0, 192)
+    fgrid = np.linspace(0.0, 0.75, 200)
+    w_lo, w_hi = TH.wiener(1.0, 10.0, fgrid)
+    hs_lo, hs_hi = TH.hashin_shtrikman_2d(1.0, 10.0, fgrid)
+    ref = {"W_lo": w_lo, "W_hi": w_hi, "HS_lo": hs_lo, "HS_hi": hs_hi, "MG": TH.maxwell_garnett_2d(1.0, 10.0, fgrid),
+           "R": TH.rayleigh_square_array(1.0, 10.0, fgrid)}
+    FA.fig_disks(sweep, ref, fgrid, 10.0); plt.show()
+    t12d = pd.DataFrame(sweep)[["f", "eps_lo_c", "eps_hi_c", "rel_width"]]
+    t12d["MG"] = TH.maxwell_garnett_2d(1.0, 10.0, t12d["f"])
+    t12d["Rayleigh"] = TH.rayleigh_square_array(1.0, 10.0, t12d["f"])
+    display(t12d.style.format("{:.5f}").format({"rel_width": "{:.1e}"}).set_caption("Tabla 11 · arreglo de discos (sin veredicto)"))
+
+# %% [markdown]
+# ### §11.B · Carga frente a una interfaz dieléctrica (C13)
+#
+# Una carga lineal $\lambda$ en el medio $\varepsilon_1$, a distancia $d$ de un semiespacio $\varepsilon_2$, ve una imagen
+# $\lambda'=\lambda\frac{\varepsilon_1-\varepsilon_2}{\varepsilon_1+\varepsilon_2}$ en el punto especular. La fuerza normal (positiva = alejándose de la interfaz) es
+# $$F_\perp=\frac{\lambda\lambda'}{\varepsilon_1d}\big(1-e^{-d^2/\sigma^2}\big),$$
+# donde el factor entre paréntesis es exacto para una gaussiana de anchura $\sigma$ frente a su imagen. Desde el vacío, la carga es
+# **atraída** por el dieléctrico. Dentro del dieléctrico, es **repelida** de la interfaz con el vacío: una carga en un medio denso
+# "no quiere" salir de él, porque su autoenergía $\propto1/\varepsilon$ crecería.
+#
+# **Fuerza por Hellmann–Feynman respecto a la posición de la carga.** Con $\varepsilon$ y $g$ fijos solo cuenta $\rho(\mathbf r-\boldsymbol\xi)$, y
+# $\mathbf F=-\partial_{\boldsymbol\xi}\mathcal E_*=\int\rho\,\mathbf E_h$ (`fem/forces.py::charge_force`). Un test la compara con la diferencia centrada de $L_h$.
+#
+# **Paredes.** La caja a tierra añade sus propias imágenes. Se resta la fuerza en el medio uniforme,
+# $F_{\rm unif}(\varepsilon_1)=F_{\varepsilon=1}/\varepsilon_1$ (exacto por escalamiento), y se ajusta $\Delta F=A(1-e^{-d^2/\sigma^2})/d+B+Cd$. El coeficiente
+# **singular** $A$ no depende de las paredes, cuya contribución es regular cuando $d\to0$.
+#
+# **Refracción.** $E_t$ es continuo porque $\varphi_h$ lo es, y $D_n$ lo es en sentido débil. Por tanto,
+# $\tan\theta_{\rm vac}/\tan\theta_{\rm diel}=\varepsilon_{\rm vac}/\varepsilon_{\rm diel}$: las líneas de campo se doblan hacia la normal al entrar al dieléctrico.
+
+# %%
+with section("§11b"):
+    v, d13 = CA.c13(); record_app(v)
+    t13 = pd.DataFrame([{"ε": e, "configuración": "vacío→medio" if s == "vacuum" else "medio→vacío", "A ajustado": r["A"],
+                         "A teórico": r["A_th"], "error": r["rel_err"], "B (paredes)": r["B"]} for (e, s), r in d13["cases"].items()])
+    display(t13.style.format({"A ajustado": "{:.5f}", "A teórico": "{:.5f}", "error": "{:.2%}", "B (paredes)": "{:.4f}"})
+            .set_caption("Tabla 12 · C13: coeficiente singular de la fuerza de imagen"))
+    si = certified_direct(cases.image_charge(4.0, 0.10, "vacuum"), 192)
+    g, ph, ex, ey, _ = field_on_grid(si)
+    FA.fig_image_field(g, g, ph, ex, ey, 4.0, 0.5, 0.6, cases.INTERFACE_Y); plt.show()
+    band = CA.image_energy_band(4.0)
+    FA.fig_c13(d13["d"], d13["cases"], cases.IMAGE_SIGMA, band, d13["refraction"], d13["cases"][(4.0, "vacuum")]["F"]); plt.show()
+
+# %% [markdown]
+# ### §11.C · Singularidades de esquina (C14)
+#
+# Una inclusión cuadrada $[0.25,0.75]^2$ con $\varepsilon=c$ se coloca en un campo uniforme ($\varphi=-E_0x$ en el borde, dato bilineal). En cada esquina
+# (ángulo interior $\pi/2$), $\varphi\sim r^\lambda f(\theta)$, y el campo excita el modo par respecto a la bisectriz. La continuidad de $\varphi$ y de
+# $\varepsilon\partial_\theta\varphi$ en las dos caras da la ecuación de Meixner
+# $$c\tan\frac{\lambda\pi}4+\tan\frac{3\lambda\pi}4=0,\qquad \lambda\in(2/3,1),$$
+# con $\lambda(1)=1$ (sin singularidad) y $\lambda\to2/3$ cuando $c\to\infty$ (esquina conductora de ángulo exterior $3\pi/2$). La brecha es el
+# cuadrado de la norma de energía del error, de modo que converge como $O(h^{2\lambda(c)})$. Esta es la física detrás de que C1b pida $\varepsilon$
+# suave, y la razón por la que el campo (y la ruptura dieléctrica) se concentra en las esquinas.
+
+# %%
+with section("§11c"):
+    v, d14 = CA.c14(); record_app(v)
+    t14 = pd.DataFrame([{"c": c, **r} for c, rr in d14["rows"].items() for r in rr])[["c", "n", "L", "U", "gap", "dq_L", "dq_U"]]
+    display(t14.style.format({"L": "{:.8f}", "U": "{:.8f}", "gap": "{:.2e}", "dq_L": "{:.1e}", "dq_U": "{:.1e}"})
+            .set_caption("Tabla 13 · C14: inclusión cuadrada en campo uniforme"))
+    sc = d14["solved"][16.0]
+    g, _, ex, ey, ee = field_on_grid(sc)
+    ind = gap_indicator(sc.problem, sc.mesh, cert_quadrature(sc.problem, sc.mesh.n).primary, sc.phi, sc.psi)
+    FA.fig_corner_map(g, g, np.hypot(ex, ey), ee * ex, ee * ey, ind, sc.mesh.n, 16.0); plt.show()
+    polar = CA.polarization_energy()
+    FA.fig_c14(d14["rows"], d14["fits"], TH.lambda_corner, polar); plt.show()
+    corner = ind.reshape(sc.mesh.n, sc.mesh.n)
+    k = sc.mesh.n // 16
+    mask = np.zeros_like(corner, bool)
+    for cx in (sc.mesh.n // 4, 3 * sc.mesh.n // 4):
+        for cy in (sc.mesh.n // 4, 3 * sc.mesh.n // 4):
+            mask[cx - k:cx + k, cy - k:cy + k] = True
+    print(f"Fracción de la brecha en las 4 vecindades de esquina ({mask.mean():.1%} del área): {corner[mask].sum() / corner.sum():.1%}")
+
+# %% [markdown]
+# **Discusión de §11.**
+#
+# - **C12 (tablero).** El intervalo certificado contiene $\sqrt{\varepsilon_1\varepsilon_2}$ en las 24 configuraciones, y la anchura converge con la
+#   pendiente que predice la singularidad del cruce ($1.564$ frente a $2\lambda_{\rm cb}=1.567$ con $c=2$, y $0.780$ frente a $0.780$ con $c=10$). Con $c=100$,
+#   $2\lambda_{\rm cb}=0.25$: el intervalo sigue siendo válido, pero se estrecha muy despacio. Ahí está el límite práctico de una malla uniforme, y la
+#   motivación concreta del refinamiento adaptativo guiado por el indicador.
+# - **Jerarquía de cotas (Fig. 19).** Wiener usa los campos de prueba más pobres (constantes), Hashin–Shtrikman añade la isotropía y el sándwich FEM
+#   usa toda la geometría. La cota inferior certificada sigue a Maxwell-Garnett (= HS$^-$) mientras $f\lesssim0.4$, y se separa de ella al
+#   acercarse al empaquetamiento ($f\to\pi/4$), donde dominan las interacciones multipolares entre discos. La cota superior es más holgada:
+#   la interfaz curva limita el orden a ~1 (como en C3d), y $\delta_q$ con celdas cortadas es solo un estimador. Con $f\approx0.5$ la curva de
+#   Rayleigh roza la cota inferior. Como esa fórmula está truncada y sus coeficientes se citaron de memoria (**verificar**), de esa diferencia
+#   no se saca ninguna conclusión.
+# - **C13 (imágenes).** El coeficiente singular coincide con la teoría de imágenes en los seis casos, con signo y magnitud correctos: atracción
+#   desde el vacío y repulsión desde dentro del dieléctrico, con $A\propto1/\varepsilon_1$. El error es el mismo, $-0.6\,\%$, en los seis. Un sesgo
+#   tan uniforme no viene de la física del dieléctrico; apunta a una causa común: la discretización de la gaussiana ($\sigma=0.02$ con $h=1/192$),
+#   el término $d^2$ que el modelo $B+Cd$ no captura, o ambos. La refracción se cumple con una mediana de $\approx3\,\%$, que es el error $O(h)$ de la
+#   continuidad **débil** de $D_n$ (la misma física que la parte refutada de C3b). Las cotas secantes de la fuerza total,
+#   $\big[\frac{L(d_k)-U(d_{k+1})}{\Delta d},\frac{U(d_k)-L(d_{k+1})}{\Delta d}\big]$, salen solo de intervalos de energía certificados, sin derivar nada, y
+#   contienen el promedio de la fuerza de Hellmann–Feynman sobre cada intervalo (Simpson, comprobado en los 5 intervalos). La fuerza
+#   misma queda certificada, con un ancho relativo del 3–6 %.
+# - **C14 (esquinas).** Las pendientes medidas siguen la ecuación de Meixner a $10^{-2}$ ($1.604/1.612$, $1.417/1.418$, $1.347/1.348$), y el control
+#   $c=1$ es exacto a nivel de redondeo. La brecha se concentra en las cuatro esquinas, que son el punto donde un dieléctrico real perfora primero.
+#   Esto explica por qué el orden 2 (C1b) exige $\varepsilon$ suave, y da contexto físico a las refutaciones de alto contraste (C3d, C4d). A igual
+#   área, el cuadrado almacena más energía de polarización que el disco: sus esquinas concentran el campo.
+
+# %% [markdown]
+# ## §12 · Discusión y límites
 #
 # - **Rigor "hasta cuadratura".** Las cotas son rigurosas si las integrales son exactas. Se certifican con dos cuadraturas
 #   independientes y más finas que la de resolución, y el margen $\delta_q$ lleva un piso de redondeo. Con $\varepsilon$ discontinuo y
@@ -491,22 +657,26 @@ with section("§10"):
 #   decisivo con contraste alto, y GS y el recocido no son competitivos.
 # - **Afirmaciones refutadas.** C2c, C3b (parte no alineada), C3d (parte $E_x$) y C4d (dual). Se reportan con su medida y
 #   explicación; ningún umbral se modificó.
+# - **Aplicaciones (§11).** C12–C14 se registraron antes de medir y se reportan aparte (Tabla 14).
 
 # %% [markdown]
-# ## §12 · Conclusiones: tabla de veredictos (generada por el notebook)
+# ## §13 · Conclusiones: tabla de veredictos (generada por el notebook)
 
 # %%
-with section("§12"):
+with section("§13"):
     final = LOG.table()
     display(final.style.map(lambda s: "font-weight:bold" if s == "REFUTADA" else "", subset=["Veredicto"])
             .set_caption("Tabla 9 · veredictos (umbrales fijados antes de medir)"))
     total = time.perf_counter() - T0
-    est = {"§0": 20, "§1": 5, "§2": 60, "§3": 60, "§4": 120, "§5": 150, "§6": 90, "§7": 150, "§8": 20, "§9": 120, "§10": 90, "§12": 10}
+    est = {"§0": 20, "§1": 5, "§2": 60, "§3": 60, "§4": 120, "§5": 150, "§6": 90, "§7": 150, "§8": 20, "§9": 120, "§10": 90, "§11a": 120, "§11b": 90, "§11c": 90, "§13": 10}
     display(pd.DataFrame([{"sección": k, "medido [s]": SECTION_TIMES.get(k, float("nan")), "estimado en el plan [s]": est.get(k)}
                           for k in est]).style.format({"medido [s]": "{:.1f}"}))
+    display(LOG_APPS.table().style.map(lambda s: "font-weight:bold" if s == "REFUTADA" else "", subset=["Veredicto"])
+            .set_caption("Tabla 14 · aplicaciones C12–C14 (registradas en docs/PLAN_APLICACIONES.md antes de medir)"))
     n_ok = sum(v.passed for v in LOG.items)
     print(f"{n_ok}/{len(LOG.items)} afirmaciones APROBADAS · tiempo total {total:.0f} s de {BUDGET_S} s "
           f"({'dentro' if total <= BUDGET_S else 'FUERA'} del presupuesto)")
+    print(f"Aplicaciones: {sum(v.passed for v in LOG_APPS.items)}/{len(LOG_APPS.items)} APROBADAS")
 
 # %% [markdown]
 # ## Apéndice A · Unidades gaussianas → SI
