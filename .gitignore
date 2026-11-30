@@ -21,3 +21,11 @@ Thumbs.db
 # Contexto local de trabajo con Claude Code (no se publica)
 CLAUDE.md
 EMPIEZA_AQUI.md
+# LaTeX: auxiliares del artículo (el PDF sí se versiona)
+docs/articulo/*.aux
+docs/articulo/*.log
+docs/articulo/*.out
+docs/articulo/*.toc
+docs/articulo/*.fls
+docs/articulo/*.fdb_latexmk
+docs/articulo/*.synctex.gz

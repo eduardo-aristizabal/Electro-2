@@ -1,0 +1,470 @@
+% Informe en formato de artículo: física de las cotas variacionales certificadas (vsandwich v2).
+% Compilar desde esta carpeta:  latexmk -pdf articulo.tex   (o pdflatex dos veces)
+% Las figuras se leen de ../figures/ (las genera el notebook ejecutado).
+% NOTA: las referencias marcadas con [verificar] se citaron de memoria; cotejarlas antes de entregar.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\graphicspath{{../figures/}}
+\captionsetup{font=small,labelfont=bf}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\D}{\mathbf D}
+\newcommand{\E}{\mathbf E}
+\newcommand{\dd}{\,\mathrm d}
+\newcommand{\rot}{\mathrm{rot}\,}
+\newcommand{\Ecal}{\mathcal E}
+\newtheorem{proposicion}{Proposición}
+
+\title{\textbf{Cotas variacionales certificadas en electrostática\\ de dieléctricos}\\[6pt]
+\large Del funcional de Schwinger a la homogenización, las cargas imagen y las singularidades de esquina}
+\author{Santiago Eduardo Aristizábal Montoya\\[2pt]
+\small Instituto de Física, Universidad de Antioquia\\
+\small Proyecto del curso Electrodinámica 2}
+\date{30 de noviembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+El funcional de energía de Schwinger para la electrostática en medios dieléctricos depende de dos campos independientes, el
+potencial $\varphi$ y el desplazamiento $\D$. Restringido de dos maneras distintas, da un máximo y un mínimo cuyo valor común es
+la energía exacta $\Ecal_*$. Aprovechamos esa estructura para construir un \emph{sándwich} numérico
+$L[\varphi_h]\le\Ecal_*\le U[\D_h]$, cuya brecha $U-L=\frac1{8\pi}\int|\D_h+\eps\nabla\varphi_h|^2/\eps$ es un certificado de error que no
+depende de cómo se obtuvieron los campos de prueba. Implementamos el esquema con elementos finitos $Q_1$ para el primal y una función
+de corriente para el dual, y fijamos de antemano umbrales cuantitativos para 24 afirmaciones; 20 se confirmaron y 4 se refutaron.
+Aquí nos concentramos en la física. Mostramos que las cotas de Wiener para compuestos son el sándwich con los campos de prueba más
+pobres posibles, y que el intervalo certificado de la permitividad efectiva de un tablero de ajedrez contiene el valor exacto
+$\sqrt{\eps_1\eps_2}$ de Keller y Dykhne en los 24 casos estudiados. La fuerza sobre una carga frente a una interfaz, calculada por
+Hellmann--Feynman, reproduce el coeficiente de imagen $\frac{\eps_1-\eps_2}{\eps_1+\eps_2}$ con un error del $0.6\%$. Por último, la
+velocidad con que se cierra la brecha alrededor de una inclusión cuadrada coincide, a una centésima, con el exponente de
+singularidad de Meixner: el $95\%$ del error vive en el $6\%$ del área que rodea las esquinas.
+\end{abstract}
+
+% =====================================================================================================
+\section{Introducción}
+
+Casi todo curso de electrodinámica presenta el principio de Dirichlet (la energía es mínima entre los potenciales con el valor de
+frontera correcto) y, a veces, su pareja, el principio de Thomson (es mínima entre los campos $\D$ que cumplen la ley de Gauss).
+Lo que suele quedar en una nota al pie es que los dos juntos encierran la respuesta exacta por arriba y por abajo. Schwinger lo hace
+explícito en el capítulo 11 de su texto \cite{schwinger}, con un funcional que trata $\varphi$ y $\D$ como variables independientes.
+Fijando una relación u otra entre ellos se obtiene un máximo o un mínimo.
+
+Esa observación tiene una consecuencia práctica que nos pareció valiosa para un proyecto de curso. Si construimos \emph{cualquier}
+potencial admisible y \emph{cualquier} campo $\D$ que cumpla la ley de Gauss, la energía exacta queda atrapada entre dos números
+que podemos calcular. La distancia entre ellos mide el error sin necesidad de conocer la solución. No importa si los campos salen
+de un método de elementos finitos convergido, de la séptima iteración de un gradiente conjugado o de una red neuronal: el
+certificado es el mismo. En jerga numérica se habla de estimadores de error \emph{a posteriori} garantizados, con raíces en el
+trabajo de Prager y Synge \cite{prager}. Aquí nos interesa sobre todo lo que ese certificado enseña de física.
+
+El trabajo tiene dos partes. En la primera (secciones~\ref{sec:teoria}--\ref{sec:validacion}) derivamos el sándwich, lo
+discretizamos y lo validamos en problemas con solución conocida. En la segunda (sección~\ref{sec:aplicaciones}) lo usamos en tres
+problemas de física: la permitividad efectiva de materiales compuestos, la fuerza sobre una carga frente a un dieléctrico y el
+comportamiento del campo en las esquinas de una inclusión. En los tres casos el resultado certificado se puede contrastar con una
+predicción analítica independiente.
+
+Una nota metodológica, porque condiciona cómo deben leerse los resultados. Antes de medir cada afirmación escribimos su umbral de
+aceptación, y no lo cambiamos después. Cuando una afirmación no lo cumplió la reportamos como \emph{refutada}, con su medida. Cuatro
+de las 24 lo fueron, y las discutimos en la sección~\ref{sec:discusion}, porque cada refutación resultó tener una explicación física
+concreta.
+
+% =====================================================================================================
+\section{Marco teórico}\label{sec:teoria}
+
+Usamos unidades gaussianas: $\nabla\cdot\D=4\pi\rho$, $\D=\eps\E$, $\E=-\nabla\varphi$. Trabajamos en 2D, sobre
+$\Omega=[0,1]^2$ (en cm), y las energías y fuerzas son por unidad de longitud en $z$.
+
+\subsection{El funcional de dos campos y sus dos restricciones}
+
+Consideremos el funcional
+\begin{equation}
+\mathcal W[\varphi,\D]=\int_\Omega\Big[\rho\varphi+\frac{\D\cdot\nabla\varphi}{4\pi}+\frac{D^2}{8\pi\eps}\Big]\dd A .
+\label{eq:W}
+\end{equation}
+Su variación respecto a $\D$ da $\nabla\varphi/4\pi+\D/4\pi\eps=0$, es decir, la relación constitutiva $\D=-\eps\nabla\varphi$. Su
+variación respecto a $\varphi$, tras integrar por partes, da la ley de Gauss $\nabla\cdot\D=4\pi\rho$.\footnote{Las formas exactas
+(11.2)--(11.4) del texto de Schwinger no las cotejamos línea a línea con el libro. Usamos \eqref{eq:W}, que tiene la estructura de
+dos campos que importa para las cotas.} La solución es un punto de silla de $\mathcal W$, y lo útil son sus dos restricciones
+naturales. Con condiciones de Dirichlet $\varphi|_{\Gamma_D}=g$ y Neumann homogéneas en el resto:
+
+\begin{itemize}
+\item \textbf{Restricción primal} ($\D=-\eps\nabla\varphi$). Queda
+\begin{equation}
+L[\varphi]=\int_\Omega\Big[\rho\varphi-\frac{\eps|\nabla\varphi|^2}{8\pi}\Big]\dd A ,\qquad \varphi|_{\Gamma_D}=g,
+\label{eq:L}
+\end{equation}
+que es \emph{cóncavo} en $\varphi$. Su máximo es $\Ecal_*$, de modo que $L[\varphi]\le\Ecal_*$ para todo potencial admisible.
+\item \textbf{Restricción dual} ($\nabla\cdot\D=4\pi\rho$). Queda
+\begin{equation}
+U[\D]=\int_\Omega\frac{D^2}{8\pi\eps}\dd A+\frac{1}{4\pi}\oint_{\Gamma_D}g\,\D\cdot\mathbf n\dd s ,
+\label{eq:U}
+\end{equation}
+que es \emph{convexo} en $\D$. Su mínimo es también $\Ecal_*$, de modo que $U[\D]\ge\Ecal_*$ para todo $\D$ con la divergencia correcta.
+\end{itemize}
+
+Para cargas en una caja a tierra ($g=0$), $\Ecal_*=\frac12\int\rho\varphi_*$ es la energía electrostática usual. Con potenciales
+fijos en la frontera, $\Ecal_*$ es la energía \emph{a potencial constante}: en un condensador vale $-\frac12CV^2$, el signo que
+corresponde a un sistema conectado a una batería.
+
+\begin{proposicion}[Identidad de la brecha]
+Para cualquier par admisible $(\varphi,\D)$,
+\begin{equation}
+U[\D]-L[\varphi]=\frac{1}{8\pi}\int_\Omega\frac{|\D+\eps\nabla\varphi|^2}{\eps}\dd A\ \ge 0 .
+\label{eq:gap}
+\end{equation}
+\end{proposicion}
+\emph{Demostración.} Se expande el cuadrado y se integra por partes el término cruzado,
+$\frac1{4\pi}\int\D\cdot\nabla\varphi=-\int\rho\varphi+\frac1{4\pi}\oint g\,\D\cdot\mathbf n$, usando $\nabla\cdot\D=4\pi\rho$ y
+$\varphi=g$ en $\Gamma_D$. Los términos de frontera de Neumann se anulan porque allí $\D\cdot\mathbf n=0$. $\square$
+
+La identidad dice dos cosas. Primero, la brecha es siempre no negativa, y es exactamente cero solo cuando
+$\D=-\eps\nabla\varphi$, es decir, en la solución. Segundo, la brecha es una suma de contribuciones locales: cada punto aporta según
+cuánto se viola la relación constitutiva \emph{allí}. Esa localidad es la que usaremos para ver \emph{dónde} está el error.
+
+\subsection{Discretización: dos espacios, un certificado}
+
+Para el primal usamos elementos finitos bilineales $Q_1$ sobre una malla uniforme de $n\times n$ cuadrados ($h=1/n$). Para el
+dual escribimos $\D_h=\D_p+\rot\psi_h$, con $\rot\psi=(\partial_y\psi,-\partial_x\psi)$, donde $\D_p$ es una solución particular
+\emph{analítica} de $\nabla\cdot\D_p=4\pi\rho$ y $\psi_h$ es otra función $Q_1$. Como $\nabla\cdot\rot\psi\equiv0$, todo $\D_h$ de
+esta forma cumple la ley de Gauss exactamente, y por construcción tiene componente normal continua entre elementos. En una frontera
+de Neumann, $\D\cdot\mathbf n=0$ obliga a que $\psi$ sea constante a lo largo de ella.
+
+Separamos con cuidado \emph{resolver} de \emph{certificar}. Los sistemas lineales se resuelven con una cuadratura de Gauss de orden 6,
+y las cotas $L$ y $U$ se evalúan después con dos cuadraturas independientes, más finas (órdenes 12 y 16). Su diferencia, más un
+piso de redondeo, define un margen $\delta_q$, y el certificado que reportamos es $L-\delta_q^L\le\Ecal_*\le U+\delta_q^U$. El margen
+$\delta_q$ es un \emph{estimador} del error de cuadratura, no una cota demostrada; es la principal salvedad del método.
+
+\subsection{Fuerzas por Hellmann--Feynman}\label{sec:hf}
+
+Si la geometría depende de un parámetro $\xi$, el carácter estacionario de $\Ecal_*$ permite derivar sin recalcular los campos:
+solo cuenta la dependencia \emph{explícita}. Para un dieléctrico que se desplaza,
+\begin{equation}
+F_\xi=-\partial_\xi\Ecal_*=+\frac{1}{8\pi}\int_\Omega E^2\,\partial_\xi\eps\dd A ,
+\label{eq:hf_eps}
+\end{equation}
+con potenciales fijos.\footnote{En una primera versión del plan esta expresión tenía el signo cambiado; lo corregimos comparando con
+la fuerza analítica sobre una losa, $F=\frac12V^2\,\mathrm dC/\mathrm dx$.} Para una distribución de carga $\rho(\mathbf r-\bm\xi)$ que se
+desplaza dentro de un medio fijo, el mismo argumento da
+\begin{equation}
+\mathbf F=-\partial_{\bm\xi}\Ecal_*=\int_\Omega\rho\,\E\dd A ,
+\label{eq:hf_rho}
+\end{equation}
+la fuerza de Lorentz de toda la vida. Lo interesante es que, en el problema discreto, \eqref{eq:hf_rho} evaluada con $\varphi_h$
+coincide con la derivada de $L_h$ (lo comprobamos con diferencias centradas), de modo que la fuerza hereda la coherencia del sándwich.
+
+% =====================================================================================================
+\section{Validación en problemas con solución conocida}\label{sec:validacion}
+
+Antes de usar el método para algo nuevo comprobamos que hiciera lo que la teoría promete. Resumimos lo esencial; el detalle está en
+el notebook del proyecto.
+
+\paragraph{Validez y orden.} En 600 pares aleatorios de campos de prueba, más un ataque adversario que optimiza directamente contra
+la cuadratura de certificación, no hubo ninguna violación de $L\le\Ecal_*\le U$ (0 de 1204 comprobaciones). La identidad
+\eqref{eq:gap} se cumple con un error relativo de $8.7\times10^{-16}$, es decir, al nivel del redondeo. En el problema base (un disco
+dieléctrico suave con contraste 5 y dos cargas gaussianas) la brecha converge como $h^{1.997}$, con intervalos anidados al refinar
+(figura~\ref{fig:conv}).
+
+\paragraph{Losa en un condensador.} Para una losa de permitividad $\eps$ que llena parcialmente un condensador de placas, la energía
+de borde se cancela y la fuerza que la arrastra hacia dentro es $F=(\eps-1)V^2/8\pi d$. La diferencia centrada de $\Ecal_*$, la
+integral \eqref{eq:hf_eps} y la fórmula analítica coinciden con una discrepancia relativa de $1.4\times10^{-15}$. Con una losa más
+corta, donde los campos de borde sí importan, diferencia finita y Hellmann--Feynman coinciden a $7\times10^{-6}$. Lo instructivo es
+que la fuerza no actúa donde el campo es intenso, sino donde $\eps$ cambia: en el borde de la losa.
+
+\paragraph{Cilindro en campo uniforme.} Dentro de un cilindro dieléctrico de permitividad $c$ en un campo uniforme $E_0\hat x$, el
+campo es uniforme y vale $E_{\rm in}=2E_0/(c+1)$ \cite{jackson}. El intervalo certificado contiene la energía exacta en los 16 casos
+(4 contrastes $\times$ 4 mallas), y la brecha converge con orden $\approx1$, como predijimos para una interfaz curva que la malla
+no sigue. Sin embargo, el error de $E_x$ en el núcleo supera el umbral del $2\%$ para $c\ge32$ (2.2\% y 2.8\%), y por eso la
+afirmación quedó \emph{refutada}. La energía converge bien aunque el campo local no lo haga: es la primera aparición de un tema que
+volverá en la sección~\ref{sec:esquinas}.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}\includegraphics[width=\linewidth]{fig02_c1b_convergencia.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}\includegraphics[width=\linewidth]{fig07_c3d_cilindro.png}\caption{}\end{subfigure}
+\caption{(a) Convergencia de la brecha certificada en el problema base: pendiente $1.997$, el orden 2 esperado con $\eps$ suave.
+(b) Cilindro con $c=8$ en campo uniforme: $|\E|$ y líneas de $\D$. Dentro, el campo es uniforme y menor que $E_0$; fuera, las
+líneas de $\D$ se concentran hacia el cilindro, que ``atrae'' el flujo.}
+\label{fig:conv}
+\end{figure}
+
+\paragraph{Dualidad magnética.} En magnetostática 2D, con $\mathbf B=\nabla\times(A_z\hat z)$, los papeles se invierten: el funcional
+en $A_z$ da un \emph{mínimo} y el de $\mathbf H$ un máximo de $-W_{\rm mag}$, bajo la correspondencia $\eps\leftrightarrow1/\mu$,
+$\D\leftrightarrow(H_y,-H_x)$. El código eléctrico, reutilizado sin cambios, encierra $W_{\rm mag}\in[1.443218,\,1.443664]$ con
+$n=128$. Al implementarlo descubrimos que la correspondencia con $(B_y,-B_x)$, que parece la natural, solo vale si $\mu=1$: con
+permeabilidad variable el objeto que hace de ``$\D$'' es $\mathbf H$, porque es su rotacional el que fija la corriente.
+
+% =====================================================================================================
+\section{Tres aplicaciones físicas}\label{sec:aplicaciones}
+
+Las tres afirmaciones de esta sección (C12--C14) se registraron, con sus umbrales, antes de escribir el código de medida. Las tres
+se confirmaron. Más allá del veredicto, lo que nos interesa es lo que cada una dice del sistema físico.
+
+\subsection{Permitividad efectiva de un compuesto}\label{sec:homog}
+
+Un condensador de placas ($\varphi=0$ en $y=0$, $\varphi=V$ en $y=1$, paredes laterales con $\D\cdot\mathbf n=0$) relleno de un
+material heterogéneo se comporta, visto desde las placas, como uno homogéneo de permitividad $\eps_{\rm eff}$, con
+$\Ecal_*=-\eps_{\rm eff}V^2/8\pi$. El sándwich se traduce así en un intervalo certificado,
+\begin{equation}
+\eps_{\rm eff}\in\Big[-\tfrac{8\pi}{V^2}U_h,\ -\tfrac{8\pi}{V^2}L_h\Big].
+\end{equation}
+
+\paragraph{Las cotas de Wiener son el sándwich más pobre.} Tomemos los campos de prueba más simples imaginables. El potencial lineal
+$\varphi=Vy$, que es el de un medio homogéneo, en \eqref{eq:L} da $L=-\langle\eps\rangle V^2/8\pi$, de donde
+$\eps_{\rm eff}\le\langle\eps\rangle$. El campo uniforme $\D=D_0\hat y$ cumple la ley de Gauss sin cargas y la condición en las paredes,
+y en \eqref{eq:U}, optimizado en $D_0$, da $\eps_{\rm eff}\ge\langle\eps^{-1}\rangle^{-1}$. Son exactamente las cotas de Wiener \cite{wiener}:
+capas en paralelo (media aritmética) y en serie (media armónica). Nos gustó encontrarlas así, porque explica por qué son tan
+holgadas: cada una ignora por completo la geometría del compuesto. Como $\varphi=Vy$ y $\psi=-D_0x$ pertenecen a los espacios $Q_1$,
+el intervalo de elementos finitos está \emph{siempre} contenido en el de Wiener; es un teorema, y lo comprobamos como test.
+
+\paragraph{El tablero de ajedrez: un valor exacto.} Para un compuesto bidimensional de dos fases existe una dualidad notable
+\cite{keller,dykhne}. Si $\D$ no tiene divergencia, entonces $\D=\rot\psi$, y $\psi$ resuelve un problema con permitividad $1/\eps$ en
+el que se intercambian los papeles de las fronteras de Dirichlet y Neumann (es la misma construcción que usa nuestro solver dual).
+De ahí sale la relación de Keller, $\eps^{y}_{\rm eff}[\eps]\,\eps^{x}_{\rm eff}[\tilde\eps]=\eps_1\eps_2$, donde $\tilde\eps$ intercambia las
+dos fases. En un tablero $N\times N$ con $N$ par, girar 90° intercambia las fases, así que $\eps^x_{\rm eff}[\tilde\eps]=\eps^y_{\rm eff}[\eps]$ y
+\begin{equation}
+\eps_{\rm eff}=\sqrt{\eps_1\eps_2}
+\end{equation}
+\emph{exactamente}, incluso para el tablero finito dentro del condensador. Es un resultado poco intuitivo: no depende de $N$ ni de
+los detalles del campo cerca de los cruces, que son violentos (figura~\ref{fig:tablero}a).
+
+\paragraph{Lo que medimos.} Con $\eps\in\{1,c\}$, $c\in\{2,10,100\}$, $N\in\{2,4\}$ y $n$ de 32 a 256, el intervalo certificado
+contiene $\sqrt c$ en los 24 casos (tabla~\ref{tab:apps}). La velocidad con que se cierra no es $h^2$. En cada cruce de cuatro
+casillas el potencial se comporta como $r^{\lambda}$; imponiendo la continuidad de $\varphi$ y de $\eps\,\partial_\theta\varphi$ en las
+cuatro interfaces encontramos
+\begin{equation}
+\lambda_{\rm cb}=\frac{4}{\pi}\arctan\sqrt{\eps_{\min}/\eps_{\max}} ,
+\end{equation}
+de modo que $|\E|\sim r^{\lambda-1}$ diverge y la brecha, que es una energía del error, debería cerrarse como $h^{2\lambda_{\rm cb}}$. Para
+$c=2$ medimos una pendiente de $1.564$ frente a $2\lambda_{\rm cb}=1.567$; para $c=10$, $0.780$ frente a $0.780$ (figura~\ref{fig:tablero}b).
+Con $c=100$, $2\lambda_{\rm cb}=0.25$: el certificado sigue siendo válido, pero se estrecha tan despacio que una malla uniforme deja
+de ser razonable. Ese es el argumento concreto para refinar la malla cerca de los cruces.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.5\textwidth}\centering\includegraphics[width=\linewidth]{fig17_c12_tablero.png}\caption{}\end{subfigure}\\[2pt]
+\begin{subfigure}{\textwidth}\centering\includegraphics[width=\linewidth]{fig18_c12_convergencia.png}\caption{}\end{subfigure}
+\caption{Tablero de ajedrez con contraste $c=10$. (a) $|\E|$ en escala logarítmica y líneas de $\D$: el campo se concentra en los
+cruces. (b) Izquierda: la anchura relativa del intervalo de $\eps_{\rm eff}$ se cierra con la pendiente $2\lambda_{\rm cb}$ que predice la
+singularidad. Derecha: todos los intervalos certificados contienen $\sqrt{\eps_1\eps_2}$ (la línea en 0).}
+\label{fig:tablero}
+\end{figure}
+
+\paragraph{Un compuesto de discos y la jerarquía de cotas.} Para un arreglo cuadrado de discos con $c=10$ comparamos con las cotas
+de Hashin--Shtrikman \cite{hashin,milton}, que añaden la información de isotropía a la de Wiener, y con la fórmula de Maxwell-Garnett,
+que en 2D coincide con la cota inferior de Hashin--Shtrikman. Como cada celda tiene simetría especular, el arreglo finito equivale
+al compuesto periódico infinito, y la comparación es legítima. El resultado (figura~\ref{fig:discos}) ilustra una jerarquía
+natural: Wiener $\supset$ Hashin--Shtrikman $\supset$ sándwich FEM, porque cada nivel usa más información sobre la microestructura. La
+cota inferior certificada sigue a Maxwell-Garnett hasta fracciones de área $f\approx0.4$, y se separa de ella al acercarse al
+empaquetamiento ($f\to\pi/4$), donde las interacciones multipolares entre discos vecinos dejan de ser despreciables, como en el
+análisis clásico de Rayleigh \cite{rayleigh,perrins}. La cota superior es más holgada, porque la interfaz curva limita el orden de
+convergencia a $\approx1$, igual que en el cilindro.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig19_c12_discos.png}
+\caption{Arreglo $3\times3$ de discos con $c=10$. La banda gris es Wiener, la ocre Hashin--Shtrikman y las barras naranjas el
+intervalo certificado del sándwich. A la derecha, relativo a Maxwell-Garnett. La curva de Rayleigh usa coeficientes citados de
+memoria y debe tomarse como orientativa.}
+\label{fig:discos}
+\end{figure}
+
+\subsection{Una carga frente a una interfaz dieléctrica}\label{sec:imagen}
+
+El método de imágenes es probablemente el resultado más citado de la electrostática con dieléctricos. Una carga lineal $\lambda$ en
+el medio $\eps_1$, a distancia $d$ del plano que lo separa de un semiespacio $\eps_2$, produce en el medio 1 el mismo campo que ella
+más una imagen $\lambda'=\lambda\frac{\eps_1-\eps_2}{\eps_1+\eps_2}$ en el punto especular \cite{jackson}. La fuerza normal (positiva si
+aleja de la interfaz) es $F_\perp=\lambda\lambda'/(\eps_1d)$, que para una gaussiana de anchura $\sigma$ frente a su imagen se corrige
+exactamente por el factor $1-e^{-d^2/\sigma^2}$. Hay dos regímenes con física distinta:
+\begin{itemize}
+\item una carga en el vacío frente a un dieléctrico es \emph{atraída}: $\lambda'$ tiene signo opuesto;
+\item una carga dentro de un dieléctrico frente al vacío es \emph{repelida}: su autoenergía, proporcional a $1/\eps$, crecería si
+saliera, y el sistema lo ``sabe'' a través de una imagen del mismo signo.
+\end{itemize}
+
+\paragraph{Cómo separar la física de la caja.} Nuestro dominio es una caja a tierra, así que hay imágenes adicionales en las
+paredes. Para aislar la interfaz restamos la fuerza que tendría la carga en un medio uniforme, que por escalamiento es exactamente
+$F_{\rm unif}(\eps_1)=F_{\eps=1}/\eps_1$, y ajustamos
+$\Delta F(d)=A\,(1-e^{-d^2/\sigma^2})/d+B+Cd$. Las paredes contribuyen una parte regular cuando $d\to0$ (los términos $B+Cd$), mientras
+que la interfaz contribuye la parte singular. El coeficiente $A$ no depende de las paredes, y es el que comparamos con la teoría,
+$A_{\rm th}=\lambda^2\frac{\eps_1-\eps_2}{\eps_1(\eps_1+\eps_2)}$.
+
+\paragraph{Resultados.} En los seis casos ($\eps=2,4,10$, desde el vacío y desde el medio) el coeficiente ajustado reproduce la
+teoría con un error del $0.6\%$, con el signo correcto y con la dependencia $1/\eps_1$ esperada (figura~\ref{fig:imagen},
+tabla~\ref{tab:apps}). Hay un detalle que no queremos esconder: el error es \emph{el mismo} en los seis casos. Un sesgo tan uniforme
+no viene de la física del dieléctrico, que cambia mucho entre casos. Más bien apunta a algo común a todos, como la resolución de la
+gaussiana ($\sigma=0.02$ con $h=1/192$) o un término $d^2$ de las paredes que el ajuste no recoge. Lo dejamos identificado como
+trabajo pendiente.
+
+Dos observaciones más. Primero, la ley de refracción de las líneas de campo, $\tan\theta_1/\tan\theta_2=\eps_1/\eps_2$, se cumple con
+una mediana de error del $3\%$ en los puntos de la interfaz. No es exacta porque, en la formulación primal, la continuidad de
+$D_n$ solo se impone en sentido débil (promediada contra las funciones de prueba), no punto a punto. Segundo, y más llamativo, las
+cotas de energía certificadas en dos posiciones vecinas acotan la fuerza media entre ellas sin derivar nada:
+\begin{equation}
+\frac{L(d_k)-U(d_{k+1})}{\Delta d}\ \le\ -\frac{\Delta\Ecal_*}{\Delta d}\ \le\ \frac{U(d_k)-L(d_{k+1})}{\Delta d}.
+\end{equation}
+Las cinco bandas así obtenidas contienen el promedio de la fuerza de Hellmann--Feynman en cada intervalo, con anchos relativos del $3$ al
+$6\%$. En ese sentido la \emph{fuerza} misma queda certificada.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.5\textwidth}\centering\includegraphics[width=\linewidth]{fig20_c13_imagen.png}\caption{}\end{subfigure}\\[2pt]
+\begin{subfigure}{\textwidth}\centering\includegraphics[width=\linewidth]{fig21_c13_fuerza.png}\caption{}\end{subfigure}
+\caption{(a) Potencial y líneas de $\E$ de una carga a $d=0.1$ sobre un dieléctrico con $\eps=4$: las líneas se refractan en la
+interfaz. (b) De izquierda a derecha: fuerza de imagen en los seis casos (puntos: simulación; líneas: coeficiente teórico),
+fuerza total con sus cotas secantes certificadas, y error de la ley de refracción a lo largo de la interfaz.}
+\label{fig:imagen}
+\end{figure}
+
+\subsection{Esquinas: dónde vive el error}\label{sec:esquinas}
+
+El último caso es el más sencillo de plantear y, para nosotros, el más revelador. Una inclusión cuadrada $[0.25,0.75]^2$ de
+permitividad $c$ se coloca en un campo uniforme. Cerca de una esquina de ángulo interior $\pi/2$ el potencial se comporta como
+$r^\lambda f(\theta)$. Si escribimos $f$ como cosenos simétricos respecto a la bisectriz (el modo que excita el campo aplicado) e
+imponemos la continuidad de $\varphi$ y de $\eps\,\partial_\theta\varphi$ en las dos caras, obtenemos la condición
+\begin{equation}
+c\,\tan\frac{\lambda\pi}{4}+\tan\frac{3\lambda\pi}{4}=0,\qquad \lambda\in(2/3,1),
+\label{eq:meixner}
+\end{equation}
+que es un caso particular del análisis de Meixner para bordes y esquinas \cite{meixner}. Tiene dos límites que sirven de control:
+con $c=1$ da $\lambda=1$ (no hay singularidad), y con $c\to\infty$ da $\lambda\to2/3$, el exponente de una esquina conductora de
+ángulo exterior $3\pi/2$. Para contraste finito el campo diverge como $r^{\lambda-1}$, más débilmente que en un conductor, pero
+diverge.
+
+\paragraph{Resultados.} La brecha es el cuadrado de la norma de energía del error, así que debería cerrarse como $h^{2\lambda(c)}$.
+Medimos pendientes de $1.604$, $1.417$ y $1.347$ para $c=4$, $16$ y $100$, frente a $2\lambda=1.612$, $1.418$ y $1.348$ según
+\eqref{eq:meixner} (figura~\ref{fig:esquinas}). Con $c=1$ la solución $\varphi=-E_0x$ es exactamente representable y la brecha queda en
+$7\times10^{-18}$, puro redondeo. El indicador local de la brecha, la integral de \eqref{eq:gap} restringida a cada elemento, muestra
+dónde está el problema: el $95.5\%$ de la brecha se concentra en el $6.2\%$ del área que rodea las cuatro esquinas.
+
+\paragraph{Qué significa físicamente.} Las esquinas son donde el campo se intensifica, y por tanto donde un dieléctrico real perfora
+primero. Lo que muestra el sándwich es que el \emph{error numérico} se concentra justo allí, y con la tasa exacta que fija la física
+local. A igual área, además, el cuadrado almacena más energía de polarización que el disco, y la diferencia crece con el contraste:
+las esquinas concentran el campo, y con él la polarización.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{fig22_c14_esquinas.png}\\[4pt]
+\includegraphics[width=0.98\textwidth]{fig23_c14_orden.png}
+\caption{Inclusión cuadrada en campo uniforme. Arriba: $|\E|$ (escala logarítmica) con $c=16$, y el indicador local de la brecha,
+concentrado en las esquinas. Abajo: brecha frente a $h$; pendiente medida frente a la curva de Meixner $2\lambda(c)$, entre el
+orden 2 de un medio suave y el $4/3$ de una esquina conductora; y energía de polarización certificada del cuadrado y de un disco
+de igual área.}
+\label{fig:esquinas}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Resumen de las tres aplicaciones. Los umbrales se fijaron antes de medir.}
+\label{tab:apps}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Caso & Predicción & Medida & Umbral \\
+\midrule
+Tablero, $\eps_{\rm eff}$ & $\sqrt{\eps_1\eps_2}$ dentro del intervalo & 24/24 & 24/24 \\
+Tablero, orden ($c=2$) & $2\lambda_{\rm cb}=1.567$ & $1.564$ & $\pm0.2$ \\
+Tablero, orden ($c=10$) & $2\lambda_{\rm cb}=0.780$ & $0.780$ & $\pm0.2$ \\
+Imagen, coeficiente $A$ & $\lambda^2\frac{\eps_1-\eps_2}{\eps_1(\eps_1+\eps_2)}$ & error $0.6\%$ (6 casos) & $\le5\%$ \\
+Refracción & $\tan\theta_1/\tan\theta_2=\eps_1/\eps_2$ & mediana $3.1\%$ & $\le5\%$ \\
+Esquina, orden ($c=4,16,100$) & $1.612,\ 1.418,\ 1.348$ & $1.604,\ 1.417,\ 1.347$ & $\pm0.15$ \\
+Esquina, control $c=1$ & $U-L=0$ & $7\times10^{-18}$ & $\le10^{-10}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================================================
+\section{Discusión}\label{sec:discusion}
+
+\paragraph{Un hilo común: la regularidad manda.} Leídos juntos, los resultados cuentan una historia coherente. Donde $\eps$ es suave,
+el sándwich converge como $h^2$. Donde hay interfaces alineadas con la malla pero con esquinas o cruces, converge como
+$h^{2\lambda}$, con el $\lambda$ que fija la física local de la singularidad. Donde la interfaz es curva y la malla no la sigue,
+converge como $h^1$. En ningún caso el certificado deja de ser válido. Lo que cambia es su precio, y ese precio lo fija la física del
+campo, no el método numérico.
+
+\paragraph{Lo que enseñan las refutaciones.} Cuatro afirmaciones no pasaron sus umbrales, y en todos los casos el motivo resultó ser
+físico antes que numérico:
+\begin{itemize}
+\item \emph{El indicador local como mapa del error del potencial} (correlación de Spearman $-0.37$ frente a $\ge0.8$ exigido). El
+integrando de \eqref{eq:gap} mide cuánto se viola la relación constitutiva, que mezcla los errores del primal y del dual: es un
+indicador del error \emph{total}, no del de $\varphi$ solo.
+\item \emph{Continuidad puntual de $D_n$ con interfaz no alineada.} Dentro de un elemento $Q_1$ el gradiente es continuo, así que en
+una interfaz que corta el elemento $D_y$ salta en $(\eps_2-\eps_1)|\partial_y\varphi_h|$, que no tiende a cero. La continuidad de $D_n$ es
+una condición natural, y por eso se cumple en promedio, no punto a punto. Lo habíamos predicho antes de medir.
+\item \emph{Campo dentro del cilindro con contraste alto.} La energía converge, pero el campo local cerca de la interfaz curva no
+alcanza el $2\%$ con $c\ge32$. Una magnitud global puede ser excelente mientras una local no lo es.
+\item \emph{Escalado del gradiente conjugado dual con el contraste} ($c^{0.29}$ frente a $\sqrt c$ esperado). Es el único resultado
+sin una lectura física directa: refleja cómo se reparte el espectro del sistema dual. Con un precondicionador diagonal la
+dependencia desaparece por completo, tanto en el primal como en el dual.
+\end{itemize}
+
+\paragraph{Limitaciones.} Las cotas son rigurosas solo si las integrales son exactas. El margen $\delta_q$ las estima con dos
+cuadraturas, pero no las acota; con celdas cortadas por interfaces curvas es además un estimador grueso. Las formas exactas de las
+ecuaciones de Schwinger no se cotejaron con el libro, y algunos resultados de comparación (los coeficientes de Rayleigh, el sesgo
+común del $0.6\%$ en las imágenes) quedan pendientes de verificación. Todo se hizo en 2D, salvo una prueba en 3D con potencial
+vector que confirma la validez del sándwich, pero que no exploramos físicamente.
+
+\paragraph{Sobre el aprendizaje automático.} En el proyecto también entrenamos redes neuronales como campos de prueba. El certificado
+las trata exactamente igual que a cualquier otro campo, lo que permite usarlas sin confiar en ellas. El hallazgo más interesante fue
+negativo: con nodos de cuadratura fijos, una red aprende a ``engañar'' la integral, y su supuesta cota superior cae muy por debajo de
+la energía real. Remuestrear los nodos y evaluar con una cuadratura independiente lo resuelve. Para un problema como estos, en
+todo caso, el método de elementos finitos alcanza la misma brecha en una fracción pequeña del tiempo: entre el $1.4$ y el $4.8\%$
+en nuestras ejecuciones. Es una comparación de tiempo de reloj, y por eso sensible a la carga de la máquina.
+
+% =====================================================================================================
+\section{Conclusiones}
+
+El funcional de dos campos de Schwinger no es solo una curiosidad formal: convierte cualquier par de campos de prueba en una cota
+inferior y otra superior de la energía, y su diferencia en un mapa local del error. Con esa herramienta, y con umbrales fijados de
+antemano, obtuvimos tres resultados físicos certificados:
+
+\begin{enumerate}
+\item Las cotas de Wiener son el sándwich con campos constantes, y el intervalo certificado de la permitividad efectiva de un
+tablero de ajedrez contiene el valor exacto $\sqrt{\eps_1\eps_2}$ de Keller y Dykhne en todos los casos.
+\item La fuerza sobre una carga frente a un dieléctrico, calculada por Hellmann--Feynman, reproduce el coeficiente de imagen con un
+$0.6\%$ de error, tanto en el régimen atractivo como en el repulsivo, y puede certificarse a partir de las cotas de energía.
+\item La brecha alrededor de una inclusión cuadrada se cierra con exactamente la tasa que fija el exponente de singularidad de
+Meixner, y se concentra en las esquinas, donde el campo es más intenso.
+\end{enumerate}
+
+Lo que más nos llevamos es que la calidad de una aproximación numérica no es una propiedad del método aislado, sino del método frente
+a la física del problema. El sándwich lo hace visible y medible.
+
+\paragraph{Reproducibilidad.} El código (paquete \texttt{vsandwich}, 87 tests), el notebook ejecutado de cero y los umbrales
+registrados están en \url{https://github.com/eduardo-aristizabal/Electro-2}.
+
+% =====================================================================================================
+\begin{thebibliography}{99}\small
+\bibitem{schwinger} J.~Schwinger, L.~L.~DeRaad Jr., K.~A.~Milton y W.-Y.~Tsai, \emph{Classical Electrodynamics}, Perseus Books
+(1998), cap.~11.
+\bibitem{jackson} J.~D.~Jackson, \emph{Classical Electrodynamics}, 3.ª ed., Wiley (1999), cap.~4.
+\bibitem{prager} W.~Prager y J.~L.~Synge, ``Approximations in elasticity based on the concept of function space'', \emph{Q. Appl.
+Math.} \textbf{5}, 241 (1947).
+\bibitem{wiener} O.~Wiener, ``Die Theorie des Mischkörpers für das Feld der stationären Strömung'', \emph{Abh. Math.-Phys. Kl.
+Königl. Sächs. Ges. Wiss.} \textbf{32}, 509 (1912). [verificar]
+\bibitem{keller} J.~B.~Keller, ``A theorem on the conductivity of a composite medium'', \emph{J. Math. Phys.} \textbf{5}, 548 (1964).
+\bibitem{dykhne} A.~M.~Dykhne, ``Conductivity of a two-dimensional two-phase system'', \emph{Sov. Phys. JETP} \textbf{32}, 63 (1971).
+\bibitem{hashin} Z.~Hashin y S.~Shtrikman, ``A variational approach to the theory of the effective magnetic permeability of
+multiphase materials'', \emph{J. Appl. Phys.} \textbf{33}, 3125 (1962).
+\bibitem{milton} G.~W.~Milton, \emph{The Theory of Composites}, Cambridge University Press (2002).
+\bibitem{rayleigh} Lord Rayleigh, ``On the influence of obstacles arranged in rectangular order upon the properties of a medium'',
+\emph{Phil. Mag.} \textbf{34}, 481 (1892).
+\bibitem{perrins} W.~T.~Perrins, D.~R.~McKenzie y R.~C.~McPhedran, ``Transport properties of regular arrays of cylinders'',
+\emph{Proc. R. Soc. Lond. A} \textbf{369}, 207 (1979). [verificar]
+\bibitem{meixner} J.~Meixner, ``The behavior of electromagnetic fields at edges'', \emph{IEEE Trans. Antennas Propag.} \textbf{20},
+442 (1972).
+\end{thebibliography}
+
+\end{document}
