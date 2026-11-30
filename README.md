@@ -1,10 +1,16 @@
 # Sándwich variacional certificado
 
-**Solvers variacionales con brecha de dualidad certificada para electrostática de dieléctricos**
-*(Schwinger, *Classical Electrodynamics*, Cap. 11 · Proyecto de Electrodinámica 2)*
+**Solvers variacionales con brecha de dualidad certificada para electrostática de dieléctricos**<br>
+Schwinger, *Classical Electrodynamics*, Cap. 11 · Proyecto de Electrodinámica 2, Universidad de Antioquia
 
 [![tests](https://github.com/eduardo-aristizabal/Electro-2/actions/workflows/tests.yml/badge.svg)](https://github.com/eduardo-aristizabal/Electro-2/actions/workflows/tests.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue) ![licencia](https://img.shields.io/badge/licencia-MIT-green)
+
+Este paquete de Python calcula una **cota inferior y una superior garantizadas** de la energía electrostática de un sistema con
+dieléctricos, para cualquier aproximación de la solución. Su diferencia es un **certificado de error** que no depende de cómo se
+obtuvo esa aproximación: FEM, gradiente conjugado, recocido o una red neuronal. El proyecto incluye 80 tests, un notebook ejecutado
+de cero y 21 afirmaciones con umbrales fijados antes de medir. De ellas, 17 se aprobaron y 4 se refutaron, y las refutaciones
+quedan documentadas.
 
 El funcional de energía de Schwinger, con dos campos independientes, se puede restringir de dos maneras. Imponer
 $\mathbf D=-\varepsilon\nabla\varphi$ da un **máximo**, que es una cota inferior $L$. Imponer $\nabla\cdot\mathbf D=4\pi\rho$ da un **mínimo**, que es una cota
@@ -25,7 +31,7 @@ la iteración 7 de un gradiente conjugado, de un recocido o de una red neuronal.
 |---|---|
 | `vsandwich/` | Paquete tipado: FEM Q1 primal, dual con función de corriente (fronteras mixtas), certificación con cuadratura independiente, Nédélec 3D con gauge, flujos equilibrados $RT_0$, dualidad magnética, solvers (CG/PCG, Gauss–Seidel, recocido) y Ritz neuronal en JAX |
 | `tests/` | 80 tests: propiedad, soluciones manufacturadas, orden de convergencia, invariantes de escala, CG propio contra SciPy, gauge 3D |
-| `notebook/sandwich_variacional.ipynb` | Notebook autocontenido y **ejecutado de cero** (≈4–5 min en CPU): postulados → lemas → teorema → 21 afirmaciones con umbrales fijados antes de medir → tabla de veredictos generada por el propio notebook |
+| `notebook/sandwich_variacional.ipynb` | Notebook autocontenido y **ejecutado de cero** (≈4–6 min en CPU): postulados → lemas → teorema → 21 afirmaciones con umbrales fijados antes de medir → tabla de veredictos generada por el propio notebook |
 | `results/*.json` | Veredictos y medidas (esquema `verdicts/1`) |
 | `docs/` | Informe de ejecución, arquitectura, tabla de afirmaciones, figuras |
 
@@ -38,7 +44,7 @@ la iteración 7 de un gradiente conjugado, de un recocido o de una red neuronal.
 | ![](docs/figures/fig12_c5_cuadratura_explotable.png) | ![](docs/figures/fig13_c6_ritz_vs_fem.png) |
 | **C5**: con nodos de cuadratura fijos, una red "explota" la cuadratura y su "cota superior" cae a 0.004 cuando el valor real es 0.666; con remuestreo y evaluación independiente queda certificada. | **C6**: el Ritz neuronal certificado encierra la referencia en 5/5 semillas, pero el FEM llega a la misma brecha en ~1.4 % del tiempo. |
 | ![](docs/figures/fig07_c3d_cilindro.png) | ![](docs/figures/fig16_c10_equilibrados.png) |
-| **C3d**: cilindro dieléctrico en campo uniforme ($E_{\rm in}=2E_0/(\varepsilon+1)$); el bracket contiene el valor exacto en 16/16 casos. | **C10**: los flujos equilibrados (global y por parches) dan una cota con índice de eficacia ~2.2, frente a ~6 de la función de corriente. |
+| **C3d**: cilindro dieléctrico en campo uniforme ($E_{\rm in}=2E_0/(\varepsilon+1)$); el bracket contiene el valor exacto en todos los casos, pero la afirmación queda **refutada** porque el error de $E_x$ supera el 2 % con contraste ≥ 32 (2.17 % y 2.77 %). | **C10**: los flujos equilibrados (global y por parches) dan una cota con índice de eficacia ~2.2, frente a ~6 de la función de corriente. |
 
 ## Veredictos (umbrales fijados antes de medir; 17/21 aprobadas)
 
@@ -54,7 +60,8 @@ Detalle completo: [`docs/AFIRMACIONES.md`](docs/AFIRMACIONES.md) e [`docs/INFORM
 
 ## Instalación y uso
 
-Recomendado: Linux o **WSL2** (JAX en Windows nativo funciona solo en CPU y puede dar problemas).
+Funciona en Linux, WSL2 y Windows nativo, solo con CPU. Los 80 tests y el notebook se verificaron en Windows 11 con Python 3.12, y el CI
+corre en Ubuntu con Python 3.11 y 3.12.
 
 ```bash
 bash scripts/setup_env.sh              # crea .venv e instala el paquete (+dev)
@@ -64,7 +71,8 @@ bash scripts/run_notebook.sh           # regenera y ejecuta el notebook de cero 
 ```
 
 Reproducción con las versiones exactas de la validación: `LOCK=1 bash scripts/setup_env.sh`.
-Windows nativo: `powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1`.
+Windows nativo: `powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1` y luego `powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1`;
+el notebook se regenera con Git Bash (`bash scripts/run_notebook.sh`). En VS Code, todo está disponible en *Terminal → Run Task*.
 
 Medidas por bloque (escriben `results/*.json`):
 
